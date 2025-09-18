@@ -1,501 +1,286 @@
-# 🏗️ Architecture Overview
+# Architecture Overview
 
-<div align="center">
+## System Components
 
-**Enterprise-Grade Security Architecture for CI/CD Protection**
+The Supply Chain Security Guard consists of three main components working together to provide comprehensive protection:
 
-[![Architecture](https://img.shields.io/badge/Architecture-Multi--Layer-blue)](https://github.com/anubissbe/supply-chain-guard-github)
-[![Scale](https://img.shields.io/badge/Scale-10K%2B%20Repos-green)](https://github.com/anubissbe/supply-chain-guard-github)
-[![Performance](https://img.shields.io/badge/Performance-Sub--second-success)](https://github.com/anubissbe/supply-chain-guard-github)
+### 1. Runtime Security Layer (Harden-Runner)
 
-</div>
+StepSecurity Harden-Runner provides runtime monitoring and protection:
 
----
-
-## 🎨 System Architecture
-
-### High-Level Architecture Diagram
-
-```mermaid
-graph TB
-    subgraph "GitHub Enterprise Cloud"
-        subgraph "Organization Layer"
-            ORG[Organizations]
-            RULES[Repository Rulesets]
-            PROPS[Custom Properties]
-        end
-
-        subgraph "Repository Layer"
-            REPO[Repositories]
-            WORK[Workflows]
-            ACTS[Actions]
-        end
-
-        subgraph "Execution Layer"
-            GHR[GitHub-Hosted Runners]
-            SHR[Self-Hosted Runners]
-        end
-    end
-
-    subgraph "Security Layer"
-        HR[Harden-Runner EDR]
-        SCAN[Vulnerability Scanning]
-        MON[Monitoring]
-    end
-
-    subgraph "External Services"
-        SS[StepSecurity Cloud]
-        SIEM[SIEM Integration]
-        DASH[Dashboards]
-    end
-
-    ORG --> RULES
-    RULES --> REPO
-    REPO --> WORK
-    WORK --> ACTS
-    ACTS --> GHR
-    ACTS --> SHR
-
-    GHR --> HR
-    SHR --> HR
-    HR --> SS
-    HR --> MON
-    SCAN --> MON
-    MON --> SIEM
-    MON --> DASH
-
-    style ORG fill:#f9f,stroke:#333,stroke-width:4px
-    style HR fill:#9f9,stroke:#333,stroke-width:3px
-    style SS fill:#9cf,stroke:#333,stroke-width:2px
+```
+┌─────────────────────────────────────┐
+│         GitHub Actions Runner        │
+├─────────────────────────────────────┤
+│        Harden-Runner Agent          │
+│  ┌─────────────────────────────┐    │
+│  │   Network Monitor (eBPF)    │    │
+│  ├─────────────────────────────┤    │
+│  │   File System Monitor       │    │
+│  ├─────────────────────────────┤    │
+│  │   Process Monitor           │    │
+│  └─────────────────────────────┘    │
+└─────────────────────────────────────┘
+           │
+           ↓
+    StepSecurity Cloud
+    (Telemetry & Analysis)
 ```
 
-## 🔐 Security Architecture
+**How it works:**
+- Deploys as the first step in each GitHub Actions job
+- Uses eBPF (extended Berkeley Packet Filter) for kernel-level monitoring
+- Monitors network connections, file access, and process execution
+- Can operate in audit mode (monitoring) or block mode (enforcement)
 
-### Defense-in-Depth Model
+### 2. Policy Enforcement Layer (Repository Rulesets)
 
-```mermaid
-graph LR
-    subgraph "Layer 1: Prevention"
-        P1[Code Review]
-        P2[Branch Protection]
-        P3[Dependency Pinning]
-        P4[Signed Commits]
-    end
+GitHub Repository Rulesets provide organization-wide policy enforcement:
 
-    subgraph "Layer 2: Detection"
-        D1[Runtime Monitoring]
-        D2[Network Analysis]
-        D3[Behavioral Analysis]
-        D4[File Integrity]
-    end
-
-    subgraph "Layer 3: Response"
-        R1[Automated Blocking]
-        R2[Alert Generation]
-        R3[Workflow Termination]
-        R4[Incident Creation]
-    end
-
-    subgraph "Layer 4: Recovery"
-        RC1[Rollback]
-        RC2[Remediation]
-        RC3[Forensics]
-        RC4[Reporting]
-    end
-
-    P1 --> D1
-    P2 --> D2
-    P3 --> D3
-    P4 --> D4
-
-    D1 --> R1
-    D2 --> R2
-    D3 --> R3
-    D4 --> R4
-
-    R1 --> RC1
-    R2 --> RC2
-    R3 --> RC3
-    R4 --> RC4
+```
+Enterprise/Organization Level
+         │
+         ↓
+    Repository Rulesets
+         │
+    ┌────┴────┬────────┐
+    ↓         ↓        ↓
+Required   Branch   Deployment
+Workflows  Protection  Gates
 ```
 
-### Security Components Integration
+**Key features:**
+- Hierarchical policy inheritance (Enterprise → Organization → Repository)
+- Required status checks before merging
+- Bypass rules for emergency situations
+- Automated enforcement for new repositories
 
-| Component | Purpose | Technology | Integration Points |
-|-----------|---------|------------|-------------------|
-| **Harden-Runner** | Runtime EDR | eBPF + Kernel Monitoring | GitHub Actions, StepSecurity Cloud |
-| **Repository Rulesets** | Policy Enforcement | GitHub Native | REST API, Webhooks |
-| **Trivy Scanner** | Vulnerability Detection | Go + Security DBs | CI/CD Pipeline, SIEM |
-| **Network Monitor** | Egress Control | Packet Analysis | Firewall, Proxy |
-| **SIEM Connector** | Centralized Logging | REST/Syslog | Splunk, Elastic, Datadog |
+### 3. Vulnerability Scanning Layer (Trivy)
 
-## 📐 Design Principles
+Trivy provides comprehensive vulnerability detection:
 
-### Core Architectural Principles
-
-#### 1. **Zero Trust Architecture**
-```yaml
-principle: "Never trust, always verify"
-implementation:
-  - No implicit trust for any workflow
-  - Every connection validated
-  - Continuous verification
-  - Least privilege access
+```
+    Repository Code
+         │
+    ┌────┴────┬────────┬──────────┐
+    ↓         ↓        ↓          ↓
+Dependencies  Docker  IaC     Licenses
+    │         Images  Files      │
+    └────┬────┴────────┴──────────┘
+         ↓
+    Vulnerability Database
+    (CVE, GHSA, OSV, etc.)
+         │
+         ↓
+    Security Report
 ```
 
-#### 2. **Defense in Depth**
-```yaml
-principle: "Multiple security layers"
-implementation:
-  - Preventive controls
-  - Detective controls
-  - Corrective controls
-  - Recovery controls
+## Data Flow
+
+### Workflow Execution with Security Controls
+
+```
+1. Developer pushes code / opens PR
+           │
+           ↓
+2. GitHub Actions workflow triggered
+           │
+           ↓
+3. Harden-Runner initializes
+   - Establishes monitoring
+   - Connects to StepSecurity cloud
+           │
+           ↓
+4. Workflow steps execute
+   - Network activity monitored
+   - File access tracked
+   - Process execution logged
+           │
+           ↓
+5. Trivy scans for vulnerabilities
+   - Dependency analysis
+   - Container scanning (if applicable)
+           │
+           ↓
+6. Reports generated
+   - Security artifacts saved
+   - Dashboard updated
+   - Status checks reported
+           │
+           ↓
+7. Repository Ruleset evaluation
+   - Required checks verified
+   - Merge decision made
 ```
 
-#### 3. **Shift Left Security**
-```yaml
-principle: "Security early in pipeline"
-implementation:
-  - Pre-commit hooks
-  - PR security checks
-  - Build-time scanning
-  - Runtime protection
+## Security Architecture
+
+### Defense in Depth
+
+The solution implements multiple layers of security:
+
+**Prevention Layer:**
+- Dependency pinning with hashes
+- Signed commits and tags
+- Branch protection rules
+- Pre-commit security checks
+
+**Detection Layer:**
+- Runtime behavior monitoring
+- Network anomaly detection
+- Vulnerability scanning
+- File integrity monitoring
+
+**Response Layer:**
+- Automated blocking of suspicious activity
+- Workflow termination on threats
+- Alert generation
+- Audit logging
+
+**Recovery Layer:**
+- Incident investigation tools
+- Forensic data collection
+- Rollback capabilities
+- Post-incident reporting
+
+## Network Architecture
+
+### Egress Control
+
+Harden-Runner controls network access from workflows:
+
+```
+GitHub Actions Runner
+         │
+    [Harden-Runner]
+         │
+    ┌────┴────┐
+    │ Policy  │
+    │ Engine  │
+    └────┬────┘
+         │
+    [Allow/Block]
+         │
+    ┌────┴────────────────┐
+    ↓                      ↓
+Allowed Endpoints    Blocked Traffic
+- github.com:443     (logged & denied)
+- registry.npmjs.org:443
+- custom endpoints...
 ```
 
-#### 4. **Immutable Infrastructure**
-```yaml
-principle: "No runtime modifications"
-implementation:
-  - Read-only file systems
-  - Signed containers
-  - Verified dependencies
-  - Attestation chains
+### Monitoring Architecture
+
+```
+Multiple Repositories
+    │    │    │
+    └────┼────┘
+         ↓
+    Workflows
+         │
+    [Telemetry]
+         │
+         ↓
+StepSecurity Cloud ──→ Dashboard
+         │                 │
+         ↓                 ↓
+    Data Store        Visualizations
+    (Time-series)     - Network graph
+                      - Security events
+                      - Trends
 ```
 
-## 🔄 Data Flow Architecture
-
-### Request Flow Through System
-
-```mermaid
-sequenceDiagram
-    participant Dev as Developer
-    participant GH as GitHub
-    participant WF as Workflow
-    participant HR as Harden-Runner
-    participant SS as StepSecurity
-    participant SIEM as SIEM
-
-    Dev->>GH: Push Code
-    GH->>WF: Trigger Workflow
-    WF->>HR: Initialize Protection
-    HR->>SS: Register Session
-
-    loop Every Action
-        WF->>HR: Execute Step
-        HR->>HR: Monitor Activity
-        HR->>SS: Report Telemetry
-
-        alt Suspicious Activity
-            HR->>WF: Block Action
-            HR->>SIEM: Send Alert
-            HR->>Dev: Notify
-        else Normal Activity
-            HR->>WF: Allow Action
-        end
-    end
-
-    WF->>GH: Complete Workflow
-    SS->>SIEM: Send Summary
-    SIEM->>Dev: Dashboard Update
-```
-
-## 🏢 Enterprise Architecture
-
-### Multi-Organization Topology
-
-```mermaid
-graph TB
-    subgraph "Enterprise Account"
-        EA[Enterprise Admin]
-        EP[Enterprise Policies]
-        EC[Enterprise Compliance]
-    end
-
-    subgraph "Hub Organization"
-        HO[Security Hub]
-        HP[Policy Templates]
-        HW[Workflow Library]
-    end
-
-    subgraph "Business Unit 1"
-        O1[Frontend Org]
-        R1[100+ Repos]
-    end
-
-    subgraph "Business Unit 2"
-        O2[Backend Org]
-        R2[500+ Repos]
-    end
-
-    subgraph "Business Unit 3"
-        O3[Mobile Org]
-        R3[50+ Repos]
-    end
-
-    EA --> EP
-    EP --> HO
-    HO --> HP
-    HO --> HW
-
-    HP --> O1
-    HP --> O2
-    HP --> O3
-
-    O1 --> R1
-    O2 --> R2
-    O3 --> R3
-
-    style EA fill:#f96,stroke:#333,stroke-width:4px
-    style HO fill:#69f,stroke:#333,stroke-width:3px
-```
-
-### Scalability Architecture
-
-| Scale Factor | Capability | Architecture Pattern |
-|--------------|-----------|---------------------|
-| **Repositories** | 10,000+ | Hierarchical policies with inheritance |
-| **Workflows** | 1M+ weekly | Distributed processing with queuing |
-| **Concurrent Jobs** | 1,000+ | Auto-scaling runner pools |
-| **Events/Second** | 10,000+ | Stream processing with buffering |
-| **Storage** | Petabytes | Object storage with lifecycle |
-
-## 🔌 Integration Architecture
-
-### External System Integrations
-
-```yaml
-integrations:
-  security_tools:
-    - name: "StepSecurity Cloud"
-      type: "SaaS"
-      protocol: "HTTPS REST"
-      auth: "API Key"
-
-    - name: "Trivy"
-      type: "Container"
-      protocol: "CLI"
-      auth: "None"
-
-  monitoring:
-    - name: "Splunk"
-      type: "SIEM"
-      protocol: "HEC/Syslog"
-      auth: "Token"
-
-    - name: "Datadog"
-      type: "APM"
-      protocol: "HTTPS REST"
-      auth: "API Key"
-
-    - name: "Grafana"
-      type: "Visualization"
-      protocol: "PromQL"
-      auth: "OAuth2"
-
-  notification:
-    - name: "Slack"
-      type: "Chat"
-      protocol: "Webhook"
-      auth: "Token"
-
-    - name: "PagerDuty"
-      type: "Incident"
-      protocol: "REST API"
-      auth: "API Key"
-```
-
-## 🏗️ Deployment Architecture
-
-### Infrastructure Components
-
-```mermaid
-graph TB
-    subgraph "Control Plane"
-        API[API Gateway]
-        AUTH[Auth Service]
-        CTRL[Controller]
-    end
-
-    subgraph "Data Plane"
-        RUN[Runner Fleet]
-        CACHE[Cache Layer]
-        QUEUE[Job Queue]
-    end
-
-    subgraph "Storage Plane"
-        DB[(PostgreSQL)]
-        OBJ[Object Storage]
-        LOG[Log Storage]
-    end
-
-    subgraph "Security Plane"
-        FW[Firewall]
-        WAF[WAF]
-        KMS[Key Management]
-    end
-
-    API --> AUTH
-    AUTH --> CTRL
-    CTRL --> RUN
-    CTRL --> QUEUE
-    RUN --> CACHE
-
-    CTRL --> DB
-    RUN --> OBJ
-    RUN --> LOG
-
-    FW --> API
-    WAF --> API
-    CTRL --> KMS
-```
-
-### Deployment Models
-
-| Model | Use Case | Pros | Cons |
-|-------|----------|------|------|
-| **SaaS** | Quick start | No maintenance | Less control |
-| **Self-Hosted** | Full control | Customizable | Maintenance overhead |
-| **Hybrid** | Best of both | Flexible | Complex |
-| **Air-Gapped** | High security | Isolated | Limited features |
-
-## 🚀 Performance Architecture
-
-### Performance Optimization Layers
-
-```yaml
-optimization_layers:
-  caching:
-    - level: "CDN"
-      ttl: "1 hour"
-      content: "Static assets"
-
-    - level: "Application"
-      ttl: "5 minutes"
-      content: "API responses"
-
-    - level: "Database"
-      ttl: "1 minute"
-      content: "Query results"
-
-  parallelization:
-    - workflows: "Matrix builds"
-    - scanning: "Concurrent checks"
-    - reporting: "Async generation"
-
-  resource_management:
-    - auto_scaling: "Based on queue depth"
-    - load_balancing: "Round-robin with health checks"
-    - connection_pooling: "Database and API connections"
-```
-
-### Performance Metrics
-
-| Metric | Target | Current | Optimization |
-|--------|--------|---------|--------------|
-| **Workflow Overhead** | < 30s | 18s | Caching, parallel execution |
-| **API Latency** | < 100ms | 47ms | Edge caching, connection pooling |
-| **Scan Time** | < 2 min | 1.3 min | Incremental scanning |
-| **Alert Delivery** | < 1s | 0.4s | WebSocket, push notifications |
-
-## 🔒 Security Zones
-
-### Network Security Architecture
-
-```mermaid
-graph TB
-    subgraph "Internet"
-        USER[Users]
-        ATK[Attackers]
-    end
-
-    subgraph "DMZ"
-        LB[Load Balancer]
-        WAF2[WAF]
-        PROXY[Reverse Proxy]
-    end
-
-    subgraph "Application Zone"
-        WEB[Web Servers]
-        APP[App Servers]
-        API2[API Servers]
-    end
-
-    subgraph "Data Zone"
-        DB2[(Database)]
-        STORE[Storage]
-        CACHE2[Cache]
-    end
-
-    subgraph "Management Zone"
-        LOG2[Logging]
-        MON2[Monitoring]
-        BACKUP[Backup]
-    end
-
-    USER --> LB
-    ATK -.->|Blocked| WAF2
-    LB --> WAF2
-    WAF2 --> PROXY
-    PROXY --> WEB
-    WEB --> APP
-    APP --> API2
-    API2 --> DB2
-    API2 --> STORE
-    API2 --> CACHE2
-
-    APP --> LOG2
-    APP --> MON2
-    DB2 --> BACKUP
-
-    style ATK fill:#f99,stroke:#333,stroke-width:2px
-    style WAF2 fill:#9f9,stroke:#333,stroke-width:3px
-```
-
-## 📊 Monitoring Architecture
-
-### Observability Stack
-
-```yaml
-monitoring_stack:
-  metrics:
-    collection: "Prometheus"
-    storage: "Thanos"
-    visualization: "Grafana"
-
-  logs:
-    collection: "Fluent Bit"
-    aggregation: "Fluentd"
-    storage: "Elasticsearch"
-    analysis: "Kibana"
-
-  traces:
-    collection: "OpenTelemetry"
-    storage: "Jaeger"
-    analysis: "Grafana Tempo"
-
-  alerts:
-    manager: "Prometheus AlertManager"
-    routing: "PagerDuty, Slack, Email"
-    escalation: "Automatic based on severity"
-```
-
----
-
-<div align="center">
-
-**Next Steps**
-
-[🔒 Security Controls](Security-Controls) • [📖 Implementation Guide](Implementation-Guide) • [📘 Operations Playbook](Operations-Playbook)
-
-</div>
+## Deployment Models
+
+### GitHub-Hosted Runners
+
+- No additional infrastructure required
+- Automatic updates and maintenance
+- Isolated ephemeral environments
+- Limited customization options
+
+### Self-Hosted Runners
+
+- Full control over runner environment
+- Can run in air-gapped networks
+- Custom security tools integration
+- Requires maintenance and updates
+
+### Hybrid Approach
+
+- Use GitHub-hosted for public repositories
+- Self-hosted for sensitive/private repositories
+- Best balance of security and convenience
+
+## Scalability
+
+The architecture scales to support:
+
+- **Repositories**: Unlimited (using Repository Rulesets)
+- **Workflows**: Thousands of concurrent executions
+- **Monitoring**: Real-time processing of telemetry
+- **Storage**: Artifacts and reports retained as configured
+
+### Performance Considerations
+
+- **Harden-Runner overhead**: ~10-30 seconds per workflow
+- **Vulnerability scanning**: 30 seconds to 2 minutes depending on size
+- **Network latency**: Minimal (<50ms for allowed connections)
+- **Dashboard updates**: Near real-time (1-5 seconds)
+
+## Integration Points
+
+### GitHub APIs
+
+- Repository Rulesets API for policy management
+- Actions API for workflow status
+- Security API for vulnerability alerts
+
+### External Services
+
+- StepSecurity Cloud for monitoring dashboard
+- Vulnerability databases (NVD, OSV, GHSA)
+- Optional SIEM integration via webhooks
+- Notification services (email, Slack, etc.)
+
+### CI/CD Pipeline
+
+The solution integrates seamlessly into existing pipelines:
+
+1. **Pre-existing workflows**: Add Harden-Runner as first step
+2. **New workflows**: Use provided templates
+3. **Organization-wide**: Deploy via Repository Rulesets
+4. **Monitoring**: Centralized dashboard for all repositories
+
+## Security Considerations
+
+### Data Privacy
+
+- Source code never leaves GitHub runners
+- Only metadata sent to StepSecurity cloud
+- No credentials or secrets transmitted
+- Compliance with GDPR, SOC2, ISO 27001
+
+### Access Control
+
+- GitHub's native RBAC for repository access
+- Separate permissions for ruleset management
+- Read-only dashboard access available
+- Audit logs for all configuration changes
+
+### Incident Response
+
+- Real-time alerts for security events
+- Forensic data preserved for investigation
+- Integration with incident management tools
+- Automated response capabilities
+
+## Future Enhancements
+
+Potential improvements and additions:
+
+- Machine learning for anomaly detection
+- Custom security policies as code
+- Enhanced container security features
+- Supply chain attestation (SLSA framework)
+- Advanced threat intelligence integration

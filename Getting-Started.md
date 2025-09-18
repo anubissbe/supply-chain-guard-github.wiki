@@ -1,349 +1,226 @@
-# ⚡ Getting Started Guide
+# Getting Started
 
-<div align="center">
+This guide will help you implement supply chain security controls in your GitHub repository.
 
-**From Zero to Protected in 15 Minutes**
+## Prerequisites
 
-[![Time to Deploy](https://img.shields.io/badge/Time%20to%20Deploy-15%20minutes-success)](https://github.com/anubissbe/supply-chain-guard-github)
-[![Difficulty](https://img.shields.io/badge/Difficulty-Easy-green)](https://github.com/anubissbe/supply-chain-guard-github)
-[![Requirements](https://img.shields.io/badge/Requirements-Minimal-blue)](https://github.com/anubissbe/supply-chain-guard-github)
+Before you begin, ensure you have:
 
-</div>
+- A GitHub repository with Actions enabled
+- Administrator or maintainer permissions on the repository
+- Basic familiarity with GitHub Actions workflows
 
----
+## Installation Options
 
-## 📋 Prerequisites
+### Option 1: Quick Setup (Recommended)
 
-### Minimum Requirements
-
-| Requirement | Details | Verification |
-|------------|---------|--------------|
-| **GitHub Account** | Enterprise Cloud or GitHub.com | `gh auth status` |
-| **Repository Access** | Admin permissions | Settings → Access |
-| **GitHub CLI** | Version 2.0+ | `gh --version` |
-| **Git** | Version 2.30+ | `git --version` |
-
-### Recommended Setup
+1. **Copy the demo workflow** to your repository:
 
 ```bash
-# Install GitHub CLI (if not installed)
-# macOS
-brew install gh
+# Navigate to your repository
+cd your-repository
 
-# Linux
-curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | sudo tee /etc/apt/sources.list.d/github-cli.list > /dev/null
-sudo apt update && sudo apt install gh
+# Create the workflows directory if it doesn't exist
+mkdir -p .github/workflows
 
-# Windows
-winget install --id GitHub.cli
+# Download the workflow file
+curl -o .github/workflows/supply-chain-security.yml \
+  https://raw.githubusercontent.com/anubissbe/supply-chain-guard-github/main/.github/workflows/supply-chain-security.yml
 
-# Authenticate with GitHub
-gh auth login
-```
-
-## 🚀 Quick Start (5 Minutes)
-
-### Option 1: One-Click Deploy
-
-```bash
-# Clone and deploy in one command
-curl -sSL https://raw.githubusercontent.com/anubissbe/supply-chain-guard-github/main/scripts/quick-deploy.sh | bash
-```
-
-### Option 2: Manual Quick Setup
-
-```bash
-# 1. Clone the repository
-git clone https://github.com/anubissbe/supply-chain-guard-github.git
-cd supply-chain-guard-github
-
-# 2. Copy the demo workflow to your repository
-cp .github/workflows/supply-chain-security.yml /path/to/your/repo/.github/workflows/
-
-# 3. Commit and push
-cd /path/to/your/repo
+# Commit and push
 git add .github/workflows/supply-chain-security.yml
-git commit -m "Add supply chain security monitoring"
-git push origin main
+git commit -m "Add supply chain security workflow"
+git push
 ```
 
-### Option 3: GitHub UI Setup
+2. **Verify the workflow is running**:
+   - Go to the "Actions" tab in your GitHub repository
+   - You should see "Supply Chain Security Guard" workflow
+   - Click on it to see the execution details
 
-1. **Navigate to your repository** on GitHub.com
-2. Click **Actions** → **New workflow**
-3. Click **set up a workflow yourself**
-4. Copy and paste the [workflow content](https://raw.githubusercontent.com/anubissbe/supply-chain-guard-github/main/.github/workflows/supply-chain-security.yml)
-5. Click **Start commit** → **Commit new file**
+### Option 2: Manual Configuration
 
-## 🔧 Basic Setup
+If you want to integrate security controls into existing workflows:
 
-### Step 1: Enable GitHub Actions
-
-```yaml
-# Check if Actions are enabled
-gh api repos/:owner/:repo --jq '.has_issues'
-
-# Enable Actions if needed
-gh api --method PATCH repos/:owner/:repo --field has_issues=true
-```
-
-### Step 2: Configure Harden-Runner
-
-Add to your workflow:
+1. **Add Harden-Runner to your workflow**:
 
 ```yaml
-name: Supply Chain Security
-
-on:
-  pull_request:
-  push:
-    branches: [main, master]
-
 jobs:
-  security:
+  your-job:
     runs-on: ubuntu-latest
     steps:
+      # Add this as the FIRST step in each job
       - name: Harden Runner
-        uses: step-security/harden-runner@v2
+        uses: step-security/harden-runner@v2.10.2
         with:
-          egress-policy: audit  # Start with audit mode
+          egress-policy: audit
+          disable-sudo: true
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            objects.githubusercontent.com:443
+            registry.npmjs.org:443
+            registry.yarnpkg.com:443
 
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      # Your other steps...
+      # Your existing steps follow...
+      - uses: actions/checkout@v4
+      # ... rest of your workflow
 ```
 
-### Step 3: Add Vulnerability Scanning
+2. **Add vulnerability scanning**:
 
 ```yaml
-      - name: Run Trivy Scanner
-        uses: aquasecurity/trivy-action@master
+      - name: Run Trivy vulnerability scanner
+        uses: aquasecurity/trivy-action@0.33.0
         with:
           scan-type: 'fs'
           scan-ref: '.'
           format: 'table'
-          severity: 'HIGH,CRITICAL'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
 ```
 
-### Step 4: Configure Repository Rulesets
+## Configuration
 
-```bash
-# Create a basic ruleset
-gh api --method POST /repos/:owner/:repo/rulesets \
-  --field name="Supply Chain Security" \
-  --field target="branch" \
-  --field enforcement="active" \
-  --field conditions='{"ref_name":{"include":["~DEFAULT_BRANCH"]}}' \
-  --field rules='[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"Supply Chain Security"}]}}]'
-```
+### Harden-Runner Modes
 
-## ✅ Verification
-
-### Confirm Setup Success
-
-```bash
-# 1. Check workflow status
-gh run list --workflow="Supply Chain Security"
-
-# 2. View Harden-Runner dashboard
-echo "Visit: https://app.stepsecurity.io"
-
-# 3. Verify ruleset is active
-gh api repos/:owner/:repo/rulesets --jq '.[].name'
-```
-
-### Expected Output
-
-✅ **Workflow Running**: Green checkmark in Actions tab
-✅ **Harden-Runner Active**: Network monitoring visible in dashboard
-✅ **Vulnerability Scan**: Report generated in workflow logs
-✅ **Ruleset Enforced**: Required status check on PRs
-
-## 🎯 Next Steps
-
-### Recommended Configuration Path
-
-```mermaid
-graph LR
-    A[Basic Setup] --> B[Add Scanning]
-    B --> C[Configure Policies]
-    C --> D[Enable Monitoring]
-    D --> E[Production Mode]
-
-    style A fill:#9f9
-    style E fill:#f9f
-```
-
-### Progressive Enhancement Timeline
-
-| Week | Action | Benefit |
-|------|--------|---------|
-| **Week 1** | Basic monitoring | Visibility into CI/CD |
-| **Week 2** | Add vulnerability scanning | Dependency security |
-| **Week 3** | Configure rulesets | Policy enforcement |
-| **Week 4** | Production mode | Full protection |
-
-## 🏢 Enterprise Setup
-
-### For Organizations
-
-```bash
-# Apply to all repositories in organization
-gh api --paginate orgs/:org/repos --jq '.[].name' | while read repo; do
-  echo "Configuring $repo..."
-  gh api --method PUT /repos/:org/$repo/contents/.github/workflows/supply-chain-security.yml \
-    --field message="Add supply chain security" \
-    --field content="$(base64 < supply-chain-security.yml)"
-done
-```
-
-### Multi-Organization Deployment
-
-See [Implementation Guide](Implementation-Guide#enterprise-deployment) for:
-- Centralized policy management
-- Custom property configuration
-- Compliance reporting setup
-- SIEM integration
-
-## 🔄 Migration from Other Tools
-
-### From Jenkins
-
-```groovy
-// Jenkins Pipeline equivalent
-pipeline {
-    agent any
-    stages {
-        stage('Security') {
-            steps {
-                // Replaced by Harden-Runner
-                sh 'security-scan.sh'
-            }
-        }
-    }
-}
-```
-
-Becomes:
+Start with **audit mode** to observe network activity without blocking:
 
 ```yaml
-# GitHub Actions with Harden-Runner
-jobs:
-  security:
-    steps:
-      - uses: step-security/harden-runner@v2
-      # Automatic security monitoring
+egress-policy: audit  # Non-blocking, logs all network connections
 ```
 
-### From GitLab
+After reviewing the network activity in the [StepSecurity dashboard](https://app.stepsecurity.io), switch to **block mode**:
 
 ```yaml
-# GitLab CI equivalent
-security-scan:
-  stage: test
-  script:
-    - security-scanner
-```
-
-Becomes:
-
-```yaml
-# GitHub Actions enhanced
-security:
-  steps:
-    - uses: step-security/harden-runner@v2
-    - uses: aquasecurity/trivy-action@master
-```
-
-## 📊 Configuration Examples
-
-### Development Environment
-
-```yaml
-# Permissive for development
-harden-runner:
-  egress-policy: audit
-  disable-sudo: false
-
-trivy:
-  severity: HIGH,CRITICAL
-  exit-code: 0  # Don't block
-```
-
-### Production Environment
-
-```yaml
-# Strict for production
-harden-runner:
-  egress-policy: block
-  disable-sudo: true
-  allowed-endpoints: >
-    github.com:443
-    api.github.com:443
-
-trivy:
-  severity: MEDIUM,HIGH,CRITICAL
-  exit-code: 1  # Block on vulnerabilities
-```
-
-## 🆘 Common Issues
-
-### Issue: Workflow not triggering
-
-```bash
-# Check workflow syntax
-gh workflow list
-
-# Validate YAML
-yamllint .github/workflows/supply-chain-security.yml
-
-# Check permissions
-gh api repos/:owner/:repo/actions/permissions
-```
-
-### Issue: Harden-Runner blocking legitimate traffic
-
-```yaml
-# Add to allowed-endpoints
+egress-policy: block  # Blocks unauthorized network connections
 allowed-endpoints: >
   github.com:443
   api.github.com:443
-  registry.npmjs.org:443  # Add your endpoints
+  # Add your required endpoints here
 ```
 
-### Issue: Trivy timeout
+### Customizing Allowed Endpoints
 
+Based on your workflow needs, you may need to allow additional endpoints:
+
+**For Node.js projects**:
 ```yaml
-# Increase timeout
-- uses: aquasecurity/trivy-action@master
-  timeout-minutes: 10  # Increase from default
+allowed-endpoints: >
+  github.com:443
+  api.github.com:443
+  registry.npmjs.org:443
+  registry.yarnpkg.com:443
 ```
 
-## 📚 Resources
+**For Python projects**:
+```yaml
+allowed-endpoints: >
+  github.com:443
+  api.github.com:443
+  pypi.org:443
+  files.pythonhosted.org:443
+```
 
-### Documentation
-- [Complete Implementation Guide](Implementation-Guide)
-- [Security Controls Details](Security-Controls)
-- [Operations Playbook](Operations-Playbook)
+**For Docker builds**:
+```yaml
+allowed-endpoints: >
+  github.com:443
+  api.github.com:443
+  ghcr.io:443
+  docker.io:443
+  registry-1.docker.io:443
+  auth.docker.io:443
+  production.cloudflare.docker.com:443
+```
 
-### Support
-- **Slack**: #supply-chain-security
-- **Email**: security@enterprise.com
-- **Wiki**: [Full documentation](Home)
+## Viewing Security Reports
 
-### Training
-- [Video Tutorial: Quick Start](https://youtube.com/watch?v=demo)
-- [Webinar: Enterprise Setup](https://webinar.com/enterprise)
-- [Course: Security Certification](Training-Resources)
+### StepSecurity Dashboard
 
----
+1. After your workflow runs, visit [https://app.stepsecurity.io](https://app.stepsecurity.io)
+2. You'll see:
+   - Network connections made during the workflow
+   - File access patterns
+   - Process execution trees
+   - Security recommendations
 
-<div align="center">
+### Workflow Artifacts
 
-**Ready for Production?**
+Security reports are saved as workflow artifacts:
 
-[📖 Implementation Guide](Implementation-Guide) • [🎯 Operations Playbook](Operations-Playbook) • [🚨 Incident Response](Incident-Response)
+1. Go to the Actions tab in your repository
+2. Click on a workflow run
+3. Scroll to "Artifacts" section
+4. Download `security-reports-{run-number}`
 
-</div>
+The artifacts include:
+- `vulnerability-report.json` - Detailed vulnerability data
+- `security-report.html` - Human-readable report
+- `security-summary.md` - Quick overview
+
+## Setting Up Repository Rulesets
+
+To enforce security workflows across your repository:
+
+1. Go to **Settings** → **Rules** → **Rulesets**
+2. Click **New ruleset** → **New branch ruleset**
+3. Configure:
+   - **Name**: Supply Chain Security
+   - **Enforcement status**: Active
+   - **Target branches**: Include default branch
+   - **Rules**:
+     - ✅ Require status checks to pass
+     - Add status check: "Supply Chain Security Enforcement"
+
+## Production Deployment
+
+For production use, use the stricter workflow configuration:
+
+```bash
+# Use the production workflow instead
+curl -o .github/workflows/supply-chain-security.yml \
+  https://raw.githubusercontent.com/anubissbe/supply-chain-guard-github/main/.github/workflows/supply-chain-security-production.yml
+```
+
+Key differences in production mode:
+- `egress-policy: block` - Blocks unauthorized connections
+- `exit-code: 1` - Fails workflow on vulnerabilities
+- Stricter vulnerability thresholds
+
+## Troubleshooting
+
+### Common Issues
+
+**Workflow not running**:
+- Ensure Actions are enabled in Settings → Actions → General
+- Check that the YAML syntax is valid
+- Verify the workflow file is in `.github/workflows/`
+
+**Network connection blocked**:
+- Start with `egress-policy: audit` to identify required endpoints
+- Add legitimate endpoints to `allowed-endpoints`
+- Check the StepSecurity dashboard for blocked connections
+
+**Trivy scanner timeout**:
+- For large repositories, the scan may take longer
+- Increase the timeout or exclude certain directories
+
+**Permission errors**:
+- Ensure the workflow has necessary permissions
+- For private repositories, tokens may need additional scopes
+
+## Next Steps
+
+1. **Monitor the dashboard** at [app.stepsecurity.io](https://app.stepsecurity.io)
+2. **Review security reports** generated by the workflow
+3. **Tune the configuration** based on your needs
+4. **Apply to more repositories** once comfortable
+5. **Set up organization-wide policies** using Repository Rulesets
+
+## Getting Help
+
+- Review the [FAQ](FAQ) for common questions
+- Check the [documentation](https://github.com/anubissbe/supply-chain-guard-github/tree/main/docs)
+- Open an [issue](https://github.com/anubissbe/supply-chain-guard-github/issues) for bugs or questions
+- See [StepSecurity documentation](https://docs.stepsecurity.io) for Harden-Runner details
